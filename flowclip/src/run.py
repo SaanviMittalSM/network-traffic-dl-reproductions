@@ -59,7 +59,7 @@ def main():
           f"(paper's full-dataset run reports 1,915 - ours will differ, see README)")
 
     train_ds = FlowCLIPDataset(train_df, sni_column, vocab_labels)
-    val_ds = FlowCLIPDataset(val_df, sni_column, vocab_labels)
+    val_ds = FlowCLIPDataset(val_df, sni_column, vocab_labels, scaler=train_ds.scaler)
     train_loader = DataLoader(train_ds, batch_size=cfg.batch_size, shuffle=True, drop_last=True)
     val_loader = DataLoader(val_ds, batch_size=cfg.batch_size, shuffle=False)
 
@@ -84,7 +84,7 @@ def main():
     for test_period in TEST_PERIODS:
         print(f"\n=== Evaluating on {test_period} ===")
         test_df, _ = load_test_week(args.data_root, args.size, test_period, args.test_size)
-        test_ds = FlowCLIPDataset(test_df, sni_column, vocab_labels)
+        test_ds = FlowCLIPDataset(test_df, sni_column, vocab_labels, scaler=train_ds.scaler)
         test_loader = DataLoader(test_ds, batch_size=cfg.batch_size, shuffle=False)
         results[test_period] = evaluate_all_methods(
             traffic_encoder, linear_head, mlp_head, supervised_model,

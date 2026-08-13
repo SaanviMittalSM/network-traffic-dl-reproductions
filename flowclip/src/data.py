@@ -18,7 +18,7 @@ from torch.utils.data import Dataset
 from cesnet_datazoo.config import AppSelection, DatasetConfig
 from cesnet_datazoo.datasets import CESNET_QUIC22
 
-from features import (build_component_vocab, build_label_space, canonicalize_domain,
+from features import (FeatureScaler, build_component_vocab, build_label_space, canonicalize_domain,
                       direction_aware_iat, domain_to_component_ids, signed_size)
 
 TRAIN_PERIOD = "W-2022-44"   # Week 1
@@ -99,16 +99,25 @@ class DomainVocabAndLabels:
 
 
 class FlowCLIPDataset(Dataset):
-    """Wraps a cesnet-datazoo dataframe into (features, padding_mask, component_ids, label)."""
+    """Wraps a cesnet-datazoo dataframe into (features, padding_mask, component_ids, label).
 
-    def __init__(self, df, sni_column: str, vocab_and_labels: DomainVocabAndLabels):
+    `scaler`: a fitted FeatureScaler to reuse (for val/test splits), or None to fit a fresh one
+    from this dataframe (for the train split - do this only once, then pass it to val/test).
+    The fitted scaler is exposed as `self.scaler` either way.
+    """
+
+    def __init__(self, df, sni_column: str, vocab_and_labels: DomainVocabAndLabels,
+                 scaler: "FeatureScaler | None" = None):
         ppi = np.stack(df["PPI"].to_numpy())  # (N, 3, 30) = [IPT, DIR, SIZE]
         raw_ipt, direction, size = ppi[:, 0, :], ppi[:, 1, :], ppi[:, 2, :]
 
         da_iat = direction_aware_iat(raw_ipt, direction)
         s_size = signed_size(size, direction)
-        self.features = np.stack([da_iat, s_size], axis=-1).astype(np.float32)  # (N, 30, 2)
+        raw_features = np.stack([da_iat, s_size], axis=-1).astype(np.float32)  # (N, 30, 2)
         self.padding_mask = (direction == 0)  # (N, 30) bool, True = padded position
+
+        self.scaler = scaler if scaler is not None else FeatureScaler.fit(raw_features, self.padding_mask)
+        self.features = self.scaler.transform(raw_features, self.padding_mask)
 
         domains = df[sni_column].astype(str).to_numpy()
         self.component_ids = np.stack([vocab_and_labels.domain_to_component_ids(d) for d in domains])

@@ -49,6 +49,37 @@ def signed_size(size: np.ndarray, direction: np.ndarray) -> np.ndarray:
     return size * direction
 
 
+class FeatureScaler:
+    """Z-score-normalizes (direction-aware IAT, signed size) per channel, fit on train data only.
+
+    Not mentioned in the paper, but necessary in practice: real CESNET-QUIC22 flows contain
+    extreme outlier inter-arrival times (observed up to ~81 seconds vs. a ~267ms mean, from idle
+    connections), which overflow an unnormalized Transformer forward pass. After standardizing,
+    we additionally clip to +/-`clip` standard deviations as a hard safety bound against whatever
+    outliers remain in the tail - a single freak value should never be able to blow up training.
+    """
+
+    def __init__(self, mean: np.ndarray, std: np.ndarray, clip: float = 10.0):
+        self.mean = mean  # shape (2,) - [iat, size]
+        self.std = std
+        self.clip = clip
+
+    @classmethod
+    def fit(cls, features: np.ndarray, padding_mask: np.ndarray, clip: float = 10.0) -> "FeatureScaler":
+        """features: (N, L, 2), padding_mask: (N, L) bool (True = padded)."""
+        valid = ~padding_mask
+        mean = np.array([features[..., c][valid].mean() for c in range(features.shape[-1])])
+        std = np.array([features[..., c][valid].std() for c in range(features.shape[-1])])
+        std[std == 0] = 1.0
+        return cls(mean, std, clip=clip)
+
+    def transform(self, features: np.ndarray, padding_mask: np.ndarray) -> np.ndarray:
+        normalized = (features - self.mean) / self.std
+        normalized = np.clip(normalized, -self.clip, self.clip)
+        normalized[padding_mask] = 0.0
+        return normalized.astype(np.float32)
+
+
 def split_domain_components(domain: str) -> list[str]:
     """Splits a domain into dot-separated components, e.g. 'mail.google.com' -> ['mail','google','com']."""
     return domain.split(".") if domain else []
