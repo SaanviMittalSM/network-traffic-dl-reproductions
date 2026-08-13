@@ -20,3 +20,7 @@ Thumbs.db
 
 # Scratch/debug scripts, not part of the pipeline
 scratch_*.py
+
+# Run logs and results artifacts
+*.log
+results.json

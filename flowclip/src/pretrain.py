@@ -51,6 +51,7 @@ def pretrain(
 
             optimizer.zero_grad()
             loss.backward()
+            torch.nn.utils.clip_grad_norm_(params, cfg.max_grad_norm)
             optimizer.step()
 
             running_loss += loss.item()

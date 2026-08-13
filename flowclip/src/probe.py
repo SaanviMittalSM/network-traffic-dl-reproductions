@@ -29,6 +29,7 @@ def _train_classifier(model: torch.nn.Module, forward_fn, train_loader, val_load
             loss = F.cross_entropy(logits, labels)
             optimizer.zero_grad()
             loss.backward()
+            torch.nn.utils.clip_grad_norm_(trainable_params, cfg.max_grad_norm)
             optimizer.step()
             running_loss += loss.item()
             n_batches += 1

@@ -27,6 +27,12 @@ class FlowCLIPConfig:
     learning_rate: float = 3e-4
     weight_decay: float = 0.01
     contrastive_temperature: float = 0.07
+    # Not in the paper's Table I, but standard practice for Transformer training and needed in
+    # practice: without it, a single outlier batch (e.g. a flow with an unusually large gap
+    # between packets) can produce an exploding gradient that collapses the traffic encoder to a
+    # degenerate constant output (observed empirically: contrastive loss jumping to exactly
+    # ln(batch_size), i.e. random-chance cross-entropy, and staying there).
+    max_grad_norm: float = 1.0
 
     # Training (Table I)
     pretrain_epochs: int = 50

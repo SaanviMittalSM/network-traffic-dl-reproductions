@@ -31,11 +31,18 @@ def main():
     parser.add_argument("--val-size", type=int, default=20_000)
     parser.add_argument("--test-size", type=int, default=20_000)
     parser.add_argument("--out", default="results.json")
+    parser.add_argument("--batch-size", type=int, default=None,
+                         help="Override Table I's batch_size=1024. The paper assumes ISP-cluster "
+                              "compute; this reproduction runs on a shared 8GB laptop GPU, so a "
+                              "smaller batch size is sometimes needed to avoid CUDA OOM.")
     args = parser.parse_args()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Using device: {device}")
     cfg = FlowCLIPConfig()
+    if args.batch_size is not None:
+        print(f"Overriding Table I batch_size={cfg.batch_size} -> {args.batch_size} (GPU memory constraint)")
+        cfg.batch_size = args.batch_size
 
     print(f"Loading Week-1 train/val from CESNET-QUIC22-{args.size} "
           f"(train_size={args.train_size}, val_size={args.val_size})...")
