@@ -37,6 +37,13 @@ def _make_config(dataset, train_period_name, test_period_name, train_size, val_k
         test_known_size=test_known_size,
         return_other_fields=True,
         random_state=random_state,
+        # Windows spawns a fresh interpreter per DataLoader worker, which requires the calling
+        # script to be guarded by `if __name__ == "__main__":` and is otherwise slow/fragile.
+        # At this subset scale (tens/hundreds of thousands of rows, not 153M) there's no real
+        # need for parallel loading, so we just disable workers entirely.
+        train_workers=0,
+        val_workers=0,
+        test_workers=0,
     )
 
 
