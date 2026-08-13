@@ -17,3 +17,6 @@ venv/
 # OS
 .DS_Store
 Thumbs.db
+
+# Scratch/debug scripts, not part of the pipeline
+scratch_*.py
