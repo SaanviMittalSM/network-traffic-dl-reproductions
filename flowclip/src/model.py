@@ -30,8 +30,22 @@ class TrafficEncoder(nn.Module):
             activation="relu",
             batch_first=True,
         )
-        self.encoder = nn.TransformerEncoder(encoder_layer, num_layers=n_layers)
+        # enable_nested_tensor=False: PyTorch's nested-tensor fast path for masked encoders
+        # produces NaN outputs for fully-padded query positions (they have no valid keys to
+        # attend to, including themselves, so softmax is over all -inf). We zero those positions
+        # out via the padding mask during pooling anyway, but NaN * 0 = NaN, so it still poisons
+        # the pooled output unless we either disable the fast path or scrub NaNs post-encoder.
+        # We do both, since either alone is a reasonable fix but together it's belt-and-suspenders.
+        self.encoder = nn.TransformerEncoder(encoder_layer, num_layers=n_layers, enable_nested_tensor=False)
         self.projection = nn.Linear(d_model, d_model)
+
+    def _encode_pooled(self, features: torch.Tensor, padding_mask: torch.Tensor) -> torch.Tensor:
+        x = self.input_proj(features) + self.pos_embedding
+        x = self.encoder(x, src_key_padding_mask=padding_mask)
+        x = torch.nan_to_num(x, nan=0.0)
+        non_pad = (~padding_mask).unsqueeze(-1).float()
+        pooled = (x * non_pad).sum(dim=1) / non_pad.sum(dim=1).clamp(min=1.0)
+        return pooled
 
     def forward(self, features: torch.Tensor, padding_mask: torch.Tensor) -> torch.Tensor:
         """
@@ -41,20 +55,13 @@ class TrafficEncoder(nn.Module):
         Returns:
             (batch, d_model) L2-normalized flow embedding.
         """
-        x = self.input_proj(features) + self.pos_embedding
-        x = self.encoder(x, src_key_padding_mask=padding_mask)
-        non_pad = (~padding_mask).unsqueeze(-1).float()
-        pooled = (x * non_pad).sum(dim=1) / non_pad.sum(dim=1).clamp(min=1.0)
+        pooled = self._encode_pooled(features, padding_mask)
         z = self.projection(pooled)
         return nn.functional.normalize(z, dim=-1)
 
     def encode(self, features: torch.Tensor, padding_mask: torch.Tensor) -> torch.Tensor:
         """Pooled representation before the projection head - used for linear/MLP probing."""
-        x = self.input_proj(features) + self.pos_embedding
-        x = self.encoder(x, src_key_padding_mask=padding_mask)
-        non_pad = (~padding_mask).unsqueeze(-1).float()
-        pooled = (x * non_pad).sum(dim=1) / non_pad.sum(dim=1).clamp(min=1.0)
-        return pooled
+        return self._encode_pooled(features, padding_mask)
 
 
 class DomainTextEncoder(nn.Module):

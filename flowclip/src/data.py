@@ -26,7 +26,7 @@ TEST_PERIODS = ["W-2022-45", "W-2022-46", "W-2022-47"]  # Weeks 2-4
 
 
 def _make_config(dataset, train_period_name, test_period_name, train_size, val_known_size,
-                  test_known_size, random_state=42):
+                  test_known_size, random_state=42, need_val_set=True):
     return DatasetConfig(
         dataset=dataset,
         apps_selection=AppSelection.ALL_KNOWN,
@@ -35,6 +35,7 @@ def _make_config(dataset, train_period_name, test_period_name, train_size, val_k
         train_size=train_size,
         val_known_size=val_known_size,
         test_known_size=test_known_size,
+        need_val_set=need_val_set,
         return_other_fields=True,
         random_state=random_state,
         # Windows spawns a fresh interpreter per DataLoader worker, which requires the calling
@@ -58,9 +59,14 @@ def load_week1_train_val(data_root: str, size: str, train_size, val_known_size, 
 
 
 def load_test_week(data_root: str, size: str, test_period_name: str, test_known_size, random_state=42):
-    """Loads one test-week dataframe (train period is fixed to Week 1 so vocab/labels line up)."""
+    """Loads one test-week dataframe (train period is fixed to Week 1 so vocab/labels line up).
+
+    need_val_set=False here: we don't need a validation split for this call (we already have one
+    from load_week1_train_val), and skipping it avoids cesnet-datazoo's stratified train/val split
+    failing when a tiny dummy train_size is smaller than the number of classes.
+    """
     dataset = CESNET_QUIC22(data_root, size=size)
-    cfg = _make_config(dataset, TRAIN_PERIOD, test_period_name, 1, 1, test_known_size)
+    cfg = _make_config(dataset, TRAIN_PERIOD, test_period_name, 1000, 1, test_known_size, need_val_set=False)
     dataset.set_dataset_config_and_initialize(cfg)
     test_df = dataset.get_test_df()
     return test_df, cfg.sni_column
